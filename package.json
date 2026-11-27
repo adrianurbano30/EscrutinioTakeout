@@ -1,0 +1,46 @@
+{
+  "name": "mbox-takout",
+  "version": "1.0.0",
+  "description": "Escrutinio de correos MBOX con exportación a PDF/HTML y reporte Excel",
+  "author": "Adrian",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "npx @tailwindcss/cli -i ./src/ui/input.css -o ./src/ui/tailwind.css && electron-builder --win"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "call-bind-apply-helpers": "^1.0.2",
+    "exceljs": "^3.4.0",
+    "libmime": "^5.6.5",
+    "mailparser": "^3.15.0",
+    "puppeteer": "^25.18.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.3.5"
+  },
+  "build": {
+    "appId": "com.adrian.mboxtakout",
+    "productName": "Escrutinio MBOX",
+    "asar": true,
+    "files": [
+      "**/*",
+      "!**/node_modules/*/{README.md,*.md,test,tests,__tests__}"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    }
+  }
+}

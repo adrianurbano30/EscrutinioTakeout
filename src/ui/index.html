@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Escrutinio MBOX</title>
+  <link rel="stylesheet" href="./tailwind.css" />
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen overflow-hidden p-4 select-none">
+  <div class="h-full max-w-4xl mx-auto bg-white border border-slate-200 rounded-xl shadow-sm p-5 flex flex-col justify-between gap-4">
+    <!-- Encabezado -->
+    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+      <div>
+        <h1 class="text-lg font-bold text-slate-900 leading-tight">Escrutinio de Correos (.mbox)</h1>
+        <p class="text-xs text-slate-500">Exportación a PDF, adjuntos e informe Excel (chats excluidos).</p>
+      </div>
+      <span id="estadoProceso" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-600">
+        En espera
+      </span>
+    </div>
+
+    <!-- Rutas -->
+    <div class="grid grid-cols-1 gap-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Archivo .mbox de origen</label>
+        <div class="flex gap-2">
+          <input
+            id="rutaMbox"
+            type="text"
+            readonly
+            placeholder="Aún no seleccionado"
+            class="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-700 truncate"
+          />
+          <button
+            id="btnMbox"
+            type="button"
+            class="bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-medium px-3.5 py-1.5 rounded-lg cursor-pointer shrink-0"
+          >
+            Seleccionar .mbox
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Carpeta de salida</label>
+        <div class="flex gap-2">
+          <input
+            id="rutaSalida"
+            type="text"
+            readonly
+            placeholder="Aún no seleccionada"
+            class="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-700 truncate"
+          />
+          <button
+            id="btnSalida"
+            type="button"
+            class="bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-medium px-3.5 py-1.5 rounded-lg cursor-pointer shrink-0"
+          >
+            Seleccionar carpeta
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controles de ejecución -->
+    <div class="flex items-center justify-end gap-2">
+      <button
+        id="btnPausar"
+        type="button"
+        disabled
+        class="bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer disabled:cursor-not-allowed"
+      >
+        Pausar
+      </button>
+
+      <button
+        id="btnDetener"
+        type="button"
+        disabled
+        class="bg-red-600 hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer disabled:cursor-not-allowed"
+      >
+        Detener
+      </button>
+
+      <button
+        id="btnIniciar"
+        type="button"
+        class="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white text-xs font-semibold px-5 py-2 rounded-lg cursor-pointer disabled:cursor-not-allowed"
+      >
+        Iniciar escrutinio
+      </button>
+    </div>
+
+    <!-- Barra de progreso y tiempo estimado -->
+    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col gap-2.5">
+      <div class="flex items-center justify-between gap-2 text-xs font-semibold text-slate-800">
+        <span id="textoEtapa" class="truncate">Listo para iniciar.</span>
+        <span id="textoPorcentaje" class="text-blue-600 font-bold shrink-0">0%</span>
+      </div>
+
+      <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+        <div
+          id="barraProgreso"
+          class="h-full bg-blue-600 transition-all duration-200 rounded-full"
+          style="width: 0%"
+        ></div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 text-xs text-slate-500">
+        <span id="textoDetalle">PDFs generados: 0 | Leídos: 0</span>
+        <span id="textoTiempo">Tiempo restante aprox.: --:--</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const inputMbox = document.getElementById('rutaMbox');
+    const inputSalida = document.getElementById('rutaSalida');
+    const btnMbox = document.getElementById('btnMbox');
+    const btnSalida = document.getElementById('btnSalida');
+    const btnPausar = document.getElementById('btnPausar');
+    const btnDetener = document.getElementById('btnDetener');
+    const btnIniciar = document.getElementById('btnIniciar');
+    const estadoProceso = document.getElementById('estadoProceso');
+    const textoEtapa = document.getElementById('textoEtapa');
+    const textoPorcentaje = document.getElementById('textoPorcentaje');
+    const barraProgreso = document.getElementById('barraProgreso');
+    const textoDetalle = document.getElementById('textoDetalle');
+    const textoTiempo = document.getElementById('textoTiempo');
+
+    let estaPausado = false;
+
+    function formatearTiempo(segundos) {
+      if (segundos === null || segundos === undefined || Number.isNaN(segundos)) {
+        return 'Tiempo restante aprox.: calculando...';
+      }
+      const mins = Math.floor(segundos / 60);
+      const segs = segundos % 60;
+      const mm = String(mins).padStart(2, '0');
+      const ss = String(segs).padStart(2, '0');
+      return `Tiempo restante aprox.: ${mm}:${ss}`;
+    }
+
+    function actualizarBarra(info) {
+      if (typeof info === 'string') {
+        textoEtapa.textContent = info;
+        return;
+      }
+
+      const pct = info.porcentaje ?? 0;
+      barraProgreso.style.width = `${pct}%`;
+      textoPorcentaje.textContent = `${pct}%`;
+      textoEtapa.textContent = info.etapa || 'Procesando...';
+      textoDetalle.textContent = `PDFs generados: ${info.generados ?? 0} | Leídos: ${info.leidos ?? 0} | Chats omitidos: ${info.chatsOmitidos ?? 0}`;
+      textoTiempo.textContent =
+        pct >= 100 ? 'Tiempo restante aprox.: 00:00' : formatearTiempo(info.etaSegundos);
+    }
+
+    function establecerEstadoEjecucion(enEjecucion) {
+      btnIniciar.disabled = enEjecucion;
+      btnMbox.disabled = enEjecucion;
+      btnSalida.disabled = enEjecucion;
+      btnPausar.disabled = !enEjecucion;
+      btnDetener.disabled = !enEjecucion;
+      if (!enEjecucion) {
+        estaPausado = false;
+        btnPausar.textContent = 'Pausar';
+      }
+    }
+
+    btnMbox.addEventListener('click', async () => {
+      const ruta = await window.apiEscrutinio.seleccionarMbox();
+      if (ruta) {
+        inputMbox.value = ruta;
+      }
+    });
+
+    btnSalida.addEventListener('click', async () => {
+      const carpeta = await window.apiEscrutinio.seleccionarCarpeta();
+      if (carpeta) {
+        inputSalida.value = carpeta;
+      }
+    });
+
+    btnPausar.addEventListener('click', async () => {
+      if (!estaPausado) {
+        await window.apiEscrutinio.pausarEscrutinio();
+        estaPausado = true;
+        btnPausar.textContent = 'Reanudar';
+        estadoProceso.textContent = 'Pausado';
+        textoEtapa.textContent = 'Proceso pausado. Haz clic en Reanudar para continuar.';
+      } else {
+        await window.apiEscrutinio.reanudarEscrutinio();
+        estaPausado = false;
+        btnPausar.textContent = 'Pausar';
+        estadoProceso.textContent = 'Procesando...';
+        textoEtapa.textContent = 'Reanudando escrutinio...';
+      }
+    });
+
+    btnDetener.addEventListener('click', async () => {
+      btnPausar.disabled = true;
+      btnDetener.disabled = true;
+      estadoProceso.textContent = 'Deteniendo...';
+      textoEtapa.textContent = 'Deteniendo proceso y cerrando navegador...';
+      await window.apiEscrutinio.detenerEscrutinio();
+    });
+
+    window.apiEscrutinio.onProgreso((info) => {
+      actualizarBarra(info);
+    });
+
+    btnIniciar.addEventListener('click', async () => {
+      const rutaMbox = inputMbox.value.trim();
+      const rutaSalida = inputSalida.value.trim();
+
+      if (!rutaMbox) {
+        textoEtapa.textContent = '⚠ Primero selecciona un archivo .mbox de origen.';
+        return;
+      }
+      if (!rutaSalida) {
+        textoEtapa.textContent = '⚠ Primero selecciona una carpeta de salida.';
+        return;
+      }
+
+      establecerEstadoEjecucion(true);
+      estadoProceso.textContent = 'Procesando...';
+      barraProgreso.style.width = '0%';
+      textoPorcentaje.textContent = '0%';
+      textoTiempo.textContent = 'Tiempo restante aprox.: calculando...';
+
+      try {
+        const resumen = await window.apiEscrutinio.iniciarEscrutinio({
+          rutaMbox,
+          rutaSalida,
+        });
+
+        if (resumen.detenido) {
+          estadoProceso.textContent = 'Detenido';
+          textoEtapa.textContent = `■ Detenido en: ${resumen.rutaSalida}`;
+        } else {
+          estadoProceso.textContent = 'Completado';
+          barraProgreso.style.width = '100%';
+          textoPorcentaje.textContent = '100%';
+          textoEtapa.textContent = `✔ Finalizado en: ${resumen.rutaSalida}`;
+          textoTiempo.textContent = 'Tiempo restante aprox.: 00:00';
+        }
+
+        textoDetalle.textContent = `PDFs generados: ${resumen.generados} | Leídos: ${resumen.leidos} | Adjuntos: ${resumen.totalAdjuntos}`;
+      } catch (error) {
+        estadoProceso.textContent = 'Error';
+        textoEtapa.textContent = `✖ Error: ${error.message || error}`;
+      } finally {
+        establecerEstadoEjecucion(false);
+      }
+    });
+  </script>
+</body>
+</html>
